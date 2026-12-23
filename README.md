@@ -2,37 +2,41 @@
 
 [![ci](https://github.com/mal0ware/agora/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mal0ware/agora/actions/workflows/ci.yml)
 
-A limit order book in Rust that rebuilds a full Nasdaq trading day from the exchange's own messages. The agora was the Greek marketplace.
+A limit order book, matching engine and Nasdaq ITCH 5.0 parser in Rust. It rebuilds every book for a full trading day from the exchange's own messages: 268,744,780 messages for 8,906 stocks in 34.2 seconds on one core.
 
-## The question
+An exchange is a data structure with rules. I wanted to know how fast I could run it and whether I could show that I ran it correctly.
 
-An exchange is a data structure with rules. How fast can you run it, and can you prove you ran it correctly against a real day of messages?
+- 7.9 million messages a second, the median of ten runs, looking 32 messages ahead. One at a time it takes 58.5 seconds.
+- No message names an unknown order or takes more shares than its order has left.
+- The 47,597,537,971 shares added balance exactly at the close.
+- 90 tests, including property tests that compare the matching engine fill by fill with a brute force model.
 
-## The answer
-
-The Nasdaq TotalView-ITCH 5.0 sample for 30 December 2019 holds 268,744,780 messages for 8,906 stocks. On one pinned core Agora parses all of them and rebuilds every book in 34.2 seconds, the median of ten runs: 7.9 million messages a second, 127 ns a message. The runs ranged from 31.7 to 51.2 s, because other programs were using the machine for some of them; the fastest works out at 118 ns a message. Those figures are for a replay that looks 32 messages ahead. Applying one message at a time takes 58.5 s (218 ns a message), or 56.7 s with the hash map the first version used.
-
-The day replays without one inconsistency. No message names an unknown order, none takes more shares than its order has left, and the 47,597,537,971 shares added balance exactly against the shares executed, cancelled, deleted and replaced, with nothing resting at the close.
+Other programs were running during the benchmark, so the ten runs ranged from 31.7 to 51.2 seconds. It is one machine and one day.
 
 ![Latency percentiles by message type](results/latency.svg)
 
-One message at a time, the median time to parse and apply a message is 173 ns, the 99th percentile 822 ns and the 99.9th 1.4 µs.
+## Run it
 
-Two things in the day look like broken rules. The rebuilt books are crossed 30 times, always while the stock is halted or paused. And 10,565 of the 5,722,824 plain executions (0.185%) took an order that was not the oldest at its price. Every one of those hit an order that Nasdaq added to the book in a 40-second batch just after the open, and no other order ever jumped the queue. Why those orders rank where they do is my inference; the feed does not say.
+You need Rust installed through [rustup](https://rustup.rs). The first `cargo` command below picks up the pinned toolchain (1.97.0).
 
-The main limit is the timing. Other programs were running during the benchmark, using about 6.1 of the machine's 32 logical CPUs on average, and the spread between runs shows it. It is one machine and one day, and it compares this code with itself.
+```
+git clone https://github.com/mal0ware/agora
+cd agora
+cargo run --release --locked -- reproduce --fast
+```
 
-## Reproduce
+That replays a small synthetic stream committed to the repo. No download.
+
+For the real day you need `curl`, about 12 GB of free disk and one to two hours, most of it the ten timed rounds.
 
 ```
 scripts/fetch_data.sh        # 3.5 GB download into data/, once
 scripts/reproduce.sh         # decompresses to 8.3 GB, then rebuilds results/
-scripts/reproduce.sh --fast  # no download: the committed synthetic stream, a few seconds
 ```
 
-On Windows use `scripts\fetch_data.ps1` and `scripts\reproduce.ps1`. You need stable Rust (`rust-toolchain.toml` pins 1.97.0) and `curl`. The full run needs about 12 GB of free disk and between one and two hours, most of it the ten timed rounds. `--runs 3` times three rounds instead of ten, `--runs 0` skips the timings, and `--cpu N` picks the core.
+On Windows use `scripts\fetch_data.ps1` and `scripts\reproduce.ps1`. If PowerShell blocks them, run `powershell -ExecutionPolicy Bypass -File scripts\reproduce.ps1`.
 
-A second run gives the same counts, invariants, checkpoints and queue-priority tables byte for byte. The timing files change from run to run.
+`--runs 3` times three rounds instead of ten, `--runs 0` skips the timings, and `--cpu N` picks the core. A second run gives the same counts, invariants, checkpoints and queue priority tables byte for byte. The timing files change from run to run.
 
 ## What was built
 
@@ -77,7 +81,7 @@ Latency, the time to parse and apply one message, one at a time:
 | Order Replace (U) | 368 ns | 1.3 µs | 2.3 µs | 16.2 µs |
 | All messages | 173 ns | 822 ns | 1.4 µs | 6.9 µs |
 
-The slowest single message took 25.3 ms. Every type is in `results/latency_percentiles.csv`. Timing every message adds 34 ns a message to the pass, measured as the timed pass minus the plain one. Two clock reads back to back take 5 ns, which understates it. The percentiles include whatever part of the cost falls between the two reads.
+The slowest single message took 25.3 ms. Every type that occurs that day (18 of the 23) is in `results/latency_percentiles.csv`. Timing every message adds 34 ns a message to the pass, measured as the timed pass minus the plain one. Two clock reads back to back take 5 ns, which understates it. The percentiles include whatever part of the cost falls between the two reads.
 
 During the ten rounds other programs used about 6.1 of the machine's 32 logical CPUs on average, and rounds 5 to 8 caught the worst of it. The fastest column is the closest thing here to a quiet machine.
 
