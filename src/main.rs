@@ -540,6 +540,41 @@ fn value<T: std::str::FromStr>(args: &[String], name: &str) -> Res<Option<T>> {
     }
 }
 
+/// The options each command takes: those that stand alone and those that
+/// are followed by a value.
+fn options(command: &str) -> (&'static [&'static str], &'static [&'static str]) {
+    match command {
+        "replay" => (
+            &[
+                "--check",
+                "--latency",
+                "--batched",
+                "--replace-keeps-priority",
+            ],
+            &["--limit", "--batch"],
+        ),
+        "priority" => (&["--replace-keeps-priority"], &["--out"]),
+        "bench" => (&[], &["--out", "--runs", "--cpu"]),
+        "synth" => (&[], &["--messages", "--symbols", "--seed"]),
+        "reproduce" => (&["--fast"], &["--data", "--out", "--runs", "--cpu"]),
+        _ => (&[], &[]),
+    }
+}
+
+/// Refuse a mistyped option instead of running without it.
+fn check_options(command: &str, args: &[String]) -> Res<()> {
+    let (flags, valued) = options(command);
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        if valued.contains(&arg.as_str()) {
+            rest.next();
+        } else if arg.starts_with("--") && !flags.contains(&arg.as_str()) {
+            return Err(format!("unknown option for {command}: {arg}").into());
+        }
+    }
+    Ok(())
+}
+
 fn write(path: &Path, text: &str) -> Res<()> {
     fs::write(path, text.as_bytes())?;
     println!("wrote {}", path.display());
@@ -614,6 +649,9 @@ fn cmd_synth(args: &[String]) -> Res<()> {
         messages: value(args, "--messages")?.unwrap_or(SMOKE.messages),
         symbols: value(args, "--symbols")?.unwrap_or(SMOKE.symbols),
     };
+    if cfg.symbols == 0 {
+        return Err("--symbols must be at least 1".into());
+    }
     let synth = generate(&cfg);
     if let Some(dir) = out.parent() {
         fs::create_dir_all(dir)?;
@@ -1191,7 +1229,12 @@ fn cmd_reproduce(args: &[String]) -> Res<()> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    let checked = match args.first() {
+        Some(command) => check_options(command, &args[1..]),
+        None => Ok(()),
+    };
     let result = match args.first().map(String::as_str) {
+        _ if checked.is_err() => checked,
         Some("replay") => cmd_replay(&args[1..]),
         Some("priority") => cmd_priority(&args[1..]),
         Some("bench") => cmd_bench(&args[1..]),
