@@ -1,10 +1,27 @@
-# Agora
+<div align="center">
 
-[![ci](https://github.com/mal0ware/agora/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mal0ware/agora/actions/workflows/ci.yml)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.svg">
+  <img src="assets/hero-light.svg" alt="Agora, a limit order book and Nasdaq ITCH 5.0 parser in Rust. A line chart of orders resting across the replayed trading day climbs from 7,574 at 07:00 to about 1.76 million by 09:35 and falls to 147,778 at 18:00. The peak is 1,924,078." width="100%">
+</picture>
+
+[![CI](https://github.com/mal0ware/agora/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mal0ware/agora/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-0d7a62)](LICENSE)
+[![Rust 1.97.0, pinned](https://img.shields.io/badge/rust-1.97.0%20pinned-b4741a)](rust-toolchain.toml)
+[![Tests: 90](https://img.shields.io/badge/tests-90-0d7a62)](#how-it-is-tested)
+
+[Quick start](#run-it) &nbsp;·&nbsp; [What was built](#what-was-built) &nbsp;·&nbsp; [How fast](#how-fast) &nbsp;·&nbsp; [Is it right](#is-it-right) &nbsp;·&nbsp; [Limits](#limits) &nbsp;·&nbsp; [Paper](PAPER.md)
+
+</div>
 
 A limit order book, matching engine and Nasdaq ITCH 5.0 parser in Rust. It rebuilds every book for a full trading day from the exchange's own messages: 268,744,780 messages for 8,906 stocks in 34.2 seconds on one core.
 
 An exchange is a data structure with rules. I wanted to know how fast I could run it and whether I could show that I ran it correctly.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/meters-dark.svg">
+  <img src="assets/meters-light.svg" alt="Agora at a glance: 268.7 million messages, 8,906 stocks, a median replay of 34.2 seconds, 7.85 million messages a second, 47.6 billion shares added with a ledger that closes at zero, and 90 tests." width="100%">
+</picture>
 
 - 7.9 million messages a second, the median of ten runs, looking 32 messages ahead. One at a time it takes 58.5 seconds.
 - No message names an unknown order or takes more shares than its order has left.
@@ -12,8 +29,6 @@ An exchange is a data structure with rules. I wanted to know how fast I could ru
 - 90 tests, including property tests that compare the matching engine fill by fill with a brute force model.
 
 Other programs were running during the benchmark, so the ten runs ranged from 31.7 to 51.2 seconds. It is one machine and one day.
-
-![Latency percentiles by message type](results/latency.svg)
 
 ## Run it
 
@@ -40,6 +55,11 @@ On Windows use `scripts\fetch_data.ps1` and `scripts\reproduce.ps1`. If PowerShe
 
 ## What was built
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/pipeline-dark.svg">
+  <img src="assets/pipeline-light.svg" alt="Six steps from left to right: the ITCH file, a frame reader, a parser for all 23 message types, the order reference index, one order book per stock, and the invariant checks with eight digest checkpoints. A bracket marks that the batched replay parses 32 messages, prefetches what they touch, then applies them in order." width="100%">
+</picture>
+
 - A price-time-priority limit order book (`src/book.rs`). Orders sit in a slab, linked into one first-in-first-out queue per price. Each side keeps its price levels in a sorted vector with the best price last. An order is named by a handle that carries a generation, so a handle kept past its order's life is refused.
 - A matching engine on top of it (`src/engine.rs`): submit, partial cancel, delete, replace. An incoming order trades against the oldest order at the best opposite price first.
 - A parser and encoder for all 23 message types of Nasdaq TotalView-ITCH 5.0 (`src/itch.rs`), and a reader for the length-prefixed sample files, plain or gzipped.
@@ -56,6 +76,11 @@ The command is `agora`. `cargo run --release -- replay <file> --check` replays a
 
 All from `results/`, written by `scripts/reproduce`. The method and every pass are in `PAPER.md` under "How fast".
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/replay-dark.svg">
+  <img src="assets/replay-light.svg" alt="Five replays of the full day, ten rounds each, as a line from fastest to slowest round with a dot at the median. One at a time: standard hash map 56.7 seconds, page table 73.2, open table 58.5. 32 at a time with prefetch: standard hash map 37.8, open table 34.2 seconds, 1.66 times the first version." width="100%">
+</picture>
+
 | Order index | Messages applied | Fastest | Median | Slowest | Median ns a message | Median million a second | Median against the first version |
 |---|---|---:|---:|---:|---:|---:|---:|
 | Standard hash map (the first version) | One at a time | 47.2 s | 56.7 s | 97.9 s | 211 | 4.74 | 1.00x |
@@ -68,9 +93,19 @@ One message at a time, neither index I wrote beats the standard hash map the fir
 
 The gain comes from looking ahead. The batched replay parses 32 messages, asks the CPU to start fetching the index slots, orders and queue neighbours they will touch, and then applies them in order. That takes 34.2 s, 1.66 times as fast as the first version on the medians and 1.49 times on the fastest runs. Most of it comes from fetching the orders early. With the standard map, whose slots cannot be prefetched, batching still gets to 37.8 s. The books are the same either way.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/stages-dark.svg">
+  <img src="assets/stages-light.svg" alt="Stacked bars of nanoseconds a message by stage. Standard hash map 211, page table 272.4, open table 217.7, and the open table with 32 messages at a time and prefetch 127.4. Lookup and update together drop from 200 to 109 nanoseconds with prefetch." width="100%">
+</picture>
+
 Where the time goes, one message at a time on the open table: 18 ns to read and parse, 64 ns for the order lookup and 136 ns for the book update. Batching with prefetch cuts the last two together from 200 to 109 ns, so a large part of that time was spent waiting for memory.
 
 Latency, the time to parse and apply one message, one at a time:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/latency-dark.svg">
+  <img src="assets/latency-light.svg" alt="A log-scale dot plot of parse and apply time by message type: medians between 59 and 368 nanoseconds, 99th percentiles between 539 nanoseconds and 1.3 microseconds, 99.99th percentiles between 5.6 and 16.2 microseconds." width="100%">
+</picture>
 
 | Messages | p50 | p99 | p99.9 | p99.99 |
 |---|---:|---:|---:|---:|
@@ -86,6 +121,11 @@ The slowest single message took 25.3 ms. Every type that occurs that day (18 of 
 During the ten rounds other programs used about 6.1 of the machine's 32 logical CPUs on average, and rounds 5 to 8 caught the worst of it. The fastest column is the closest thing here to a quiet machine.
 
 ## Is it right
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/correct-dark.svg">
+  <img src="assets/correct-light.svg" alt="The mix of the 268,744,780 messages by type, where the 47,597,537,971 shares added went, and four counters that read zero: unknown orders, over-reduced orders, the share ledger gap and books left crossed while trading." width="100%">
+</picture>
 
 | | |
 |---|---:|
@@ -176,6 +216,15 @@ PAPER.md           the specification, what was checked against it, and how the t
 - The matching engine handles limit orders only: no market orders, no time-in-force, no hidden or pegged orders, no auctions.
 - It replays an exchange's book. It is not connected to anything and sends no orders.
 - This is research code. It is not investment advice and it does not trade.
+
+## Documentation
+
+| Where | What is in it |
+|---|---|
+| [`PAPER.md`](PAPER.md) | The specification, what was checked against it, and how the timings were made |
+| [`results/`](results) | Every table in this file as CSV, the latency chart, the smoke results and the first-version checkpoints |
+| [`scripts/`](scripts) | Fetch one sample day and reproduce the results, in shell and PowerShell |
+| [`tests/`](tests) and [`benches/`](benches) | The test suites and the micro-benchmarks |
 
 ## Licence
 
