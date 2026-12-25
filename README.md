@@ -42,7 +42,7 @@ cd agora
 cargo run --release --locked -- reproduce --fast
 ```
 
-That replays a small synthetic stream committed to the repo. No download.
+That replays a small synthetic stream committed to the repo. No download. It prints the counts, ends with `smoke run passed` and leaves the committed tables in `results/smoke/` unchanged.
 
 For the real day you need `curl`, about 12 GB of free disk and one to two hours, most of it the ten timed rounds.
 
