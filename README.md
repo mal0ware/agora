@@ -30,6 +30,8 @@ An exchange is a data structure with rules. I wanted to know how fast I could ru
 
 Other programs were running during the benchmark, so the ten runs ranged from 31.7 to 51.2 seconds. It is one machine and one day.
 
+State of this repo (2026-12-24): complete for what it sets out to do: replaying one day of Nasdaq ITCH 5.0. CI is green on `main`. Timings in the README are from one machine.
+
 ## Run it
 
 You need Rust installed through [rustup](https://rustup.rs). The first `cargo` command below picks up the pinned toolchain (1.97.0).
